@@ -133,6 +133,15 @@
             </div>
           </div>
           <div>
+            <p class="block text-xs font-bold text-stone-600 mb-1.5">خيارات سريعة للمشروبات (اختياري):</p>
+            <div id="quick-mods-wrap" class="flex flex-wrap gap-1.5 mb-2">
+              <button type="button" data-mod="سادة" class="quick-mod-btn px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 text-[11px] font-bold transition">سادة</button>
+              <button type="button" data-mod="سكر وسط" class="quick-mod-btn px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 text-[11px] font-bold transition">سكر وسط</button>
+              <button type="button" data-mod="حلو" class="quick-mod-btn px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 text-[11px] font-bold transition">حلو</button>
+              <button type="button" data-mod="حجم كبير" class="quick-mod-btn px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 text-[11px] font-bold transition">حجم كبير</button>
+              <button type="button" data-mod="بدون ثلج" class="quick-mod-btn px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 text-[11px] font-bold transition">بدون ثلج</button>
+              <button type="button" data-mod="حليب خالي الدسم" class="quick-mod-btn px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-amber-100 text-stone-700 text-[11px] font-bold transition">حليب خالي الدسم</button>
+            </div>
             <label for="cust-notes" class="block text-xs font-bold text-stone-600 mb-1">ملاحظات إضافية</label>
             <input id="cust-notes" type="text" placeholder="مثال: بدون سكر، ثلج قليل..." class="w-full px-3 py-2 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
           </div>
@@ -340,6 +349,24 @@
         return;
       }
 
+      const modBtn = e.target.closest('.quick-mod-btn');
+      if (modBtn) {
+        const mod = modBtn.dataset.mod;
+        const notesEl = document.getElementById('cust-notes');
+        const parts = notesEl.value.split('،').map(s => s.trim()).filter(Boolean);
+        if (parts.includes(mod)) {
+          notesEl.value = parts.filter(p => p !== mod).join('، ');
+          modBtn.classList.remove('bg-[#4a2c1d]', 'text-white');
+          modBtn.classList.add('bg-stone-100', 'text-stone-700');
+        } else {
+          parts.push(mod);
+          notesEl.value = parts.join('، ');
+          modBtn.classList.remove('bg-stone-100', 'text-stone-700');
+          modBtn.classList.add('bg-[#4a2c1d]', 'text-white');
+        }
+        return;
+      }
+
       const payOptBtn = e.target.closest('.pay-opt-btn');
       if (payOptBtn) {
         const val = payOptBtn.dataset.payOpt;
@@ -417,6 +444,13 @@
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const saved = await res.json();
+        try {
+          localStorage.setItem('riwaq_cust_profile_v1', JSON.stringify({
+            name: orderPayload.customerName,
+            loc: orderPayload.tableOrLoc,
+            phone: orderPayload.phone
+          }));
+        } catch (err) {}
         activeOrderKey = saved && saved.name ? saved.name : null;
         cart = [];
         renderMenu();
@@ -434,6 +468,14 @@
     });
 
     window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const prof = JSON.parse(localStorage.getItem('riwaq_cust_profile_v1') || 'null');
+        if (prof) {
+          if (prof.name) document.getElementById('cust-name').value = prof.name;
+          if (prof.loc && !prefilledTable) document.getElementById('cust-table').value = prof.loc;
+          if (prof.phone) document.getElementById('cust-phone').value = prof.phone;
+        }
+      } catch (err) {}
       if (prefilledTable) {
         document.getElementById('cust-table').value = prefilledTable;
         document.getElementById('header-subtitle').textContent = `شارع الجوالات • ${prefilledTable}`;
