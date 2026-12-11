@@ -146,15 +146,15 @@
           <span id="modal-total" class="text-base text-[#8C1D18]">0 ل.س</span>
         </div>
 
-        <form id="customer-order-form" class="space-y-3 text-sm">
+        <form id="customer-order-form" novalidate class="space-y-3 text-sm">
           <div>
             <label for="cust-name" class="block text-xs font-bold text-stone-600 mb-1">الاسم *</label>
             <input id="cust-name" type="text" required placeholder="اكتب اسمك..." class="w-full px-3 py-2 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#8C1D18]/30" />
           </div>
           <div class="grid grid-cols-2 gap-2.5">
             <div>
-              <label for="cust-table" class="block text-xs font-bold text-stone-600 mb-1">المكان *</label>
-              <input id="cust-table" type="text" required placeholder="مثال: شارع الجوالات - محل..." class="w-full px-3 py-2 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#8C1D18]/30" />
+              <label for="cust-table" class="block text-xs font-bold text-stone-600 mb-1">المكان (اختياري)</label>
+              <input id="cust-table" type="text" placeholder="مثال: شارع الجوالات - محل..." class="w-full px-3 py-2 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#8C1D18]/30" />
             </div>
             <div>
               <label for="cust-phone" class="block text-xs font-bold text-stone-600 mb-1">رقم الهاتف (اختياري)</label>
@@ -323,13 +323,32 @@
       return result;
     }
 
+    function normalizePinDigits(s) {
+      return String(s || '').trim().replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
+    }
+
+    function normalizeLookupText(s) {
+      return normalizePinDigits(s)
+        .toLowerCase()
+        .replace(/\s+/g, '')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/ؤ/g, 'و')
+        .replace(/ئ/g, 'ي');
+    }
+
     function verifyHash(storedHash, plain) {
       if (!storedHash || !plain) return false;
+      const raw = String(plain).trim();
+      const norm = normalizePinDigits(raw);
       if (storedHash.startsWith('sha256$')) {
         const parts = storedHash.split('$');
-        if (parts.length === 3) return sha256Hex(parts[1] + ':' + plain) === parts[2];
+        if (parts.length === 3) {
+          return sha256Hex(parts[1] + ':' + raw) === parts[2] || sha256Hex(parts[1] + ':' + norm) === parts[2];
+        }
       }
-      return storedHash === plain;
+      return storedHash === raw || storedHash === norm;
     }
 
     function showToast(msg) {
@@ -584,12 +603,35 @@
       }
     });
 
-    document.getElementById('verify-credit-btn').addEventListener('click', () => {
-      const u = document.getElementById('credit-username').value.trim().toLowerCase();
+    document.getElementById('verify-credit-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('verify-credit-btn');
+      const uRaw = document.getElementById('credit-username').value.trim();
       const p = document.getElementById('credit-pin').value.trim();
-      const acc = creditAccounts.find(a => a.active !== false && (a.username || '').toLowerCase() === u && verifyHash(a.pinHash, p));
+      if (!uRaw || !p) {
+        showToast('يرجى إدخال اسم المستخدم وكلمة المرور');
+        return;
+      }
+      const uNorm = normalizeLookupText(uRaw);
+      const findMatchingAcc = () => creditAccounts.find(a => {
+        if (a.active === false) return false;
+        const unameNorm = normalizeLookupText(a.username || '');
+        const nameNorm = normalizeLookupText(a.name || '');
+        return (unameNorm === uNorm || nameNorm === uNorm) && verifyHash(a.pinHash, p);
+      });
+      let acc = findMatchingAcc();
       if (!acc) {
-        showToast('بيانات حساب الدين غير صحيحة أو معطلة');
+        btn.disabled = true;
+        const prevTxt = btn.textContent;
+        btn.textContent = 'جاري التحقق...';
+        try {
+          await fetchMenuFromFirebase();
+          acc = findMatchingAcc();
+        } catch (err) {}
+        btn.disabled = false;
+        btn.textContent = prevTxt;
+      }
+      if (!acc) {
+        showToast('بيانات حساب الدين غير صحيحة أو تأكد من مزامنة الكاشير');
         return;
       }
       verifiedCreditAccount = acc;
@@ -727,9 +769,22 @@
       document.getElementById('order-status-banner').classList.add('hidden');
     });
 
+    document.getElementById('cust-name').addEventListener('input', (e) => {
+      e.target.classList.remove('ring-2', 'ring-rose-500', 'border-rose-400');
+    });
+
     document.getElementById('customer-order-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (cart.length === 0) return;
+
+      const custNameInput = document.getElementById('cust-name');
+      const custNameVal = custNameInput.value.trim();
+      if (!custNameVal) {
+        custNameInput.classList.add('ring-2', 'ring-rose-500', 'border-rose-400');
+        custNameInput.focus();
+        showToast('⚠️ يرجى إدخال اسم العميل قبل إرسال الطلب');
+        return;
+      }
 
       if (blockedDevices.includes(myDeviceTag)) {
         showToast('عذراً، هذا الجهاز محظور من إرسال الطلبات');
