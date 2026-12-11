@@ -538,7 +538,17 @@
       const verifyBtn = document.getElementById('verify-credit-btn');
       const logoutBtn = document.getElementById('credit-logout-btn');
       if (verifiedCreditAccount) {
-        badge.textContent = `✓ حساب موثّق: ${verifiedCreditAccount.name}`;
+        const freshAcc = creditAccounts.find(a => a.id === verifiedCreditAccount.id);
+        if (freshAcc) verifiedCreditAccount = freshAcc;
+        const curDebt = Number(verifiedCreditAccount.debtSYP || 0);
+        const lim = Number(verifiedCreditAccount.creditLimitSYP || 0);
+        if (lim > 0 && curDebt >= lim) {
+          badge.className = 'bg-rose-100 text-rose-800 px-3 py-2 rounded-lg font-bold';
+          badge.textContent = `⚠️ ${verifiedCreditAccount.name}: وصلت إلى الحد المسموح للدين (${formatSYP(lim)})`;
+        } else {
+          badge.className = 'bg-emerald-100 text-emerald-900 px-3 py-2 rounded-lg font-bold';
+          badge.textContent = `✓ حساب موثّق: ${verifiedCreditAccount.name}${lim > 0 ? ' (السقف: ' + formatSYP(lim) + ')' : ''}`;
+        }
         badge.classList.remove('hidden');
         fields.classList.add('hidden');
         verifyBtn.classList.add('hidden');
@@ -729,6 +739,16 @@
       if (payment === 'بالدين' && !verifiedCreditAccount) {
         showToast('يرجى تأكيد حسابك (اسم المستخدم وكلمة المرور) للطلب بالدين');
         return;
+      }
+      if (payment === 'بالدين' && verifiedCreditAccount) {
+        const freshAcc = creditAccounts.find(a => a.id === verifiedCreditAccount.id) || verifiedCreditAccount;
+        const lim = Number(freshAcc.creditLimitSYP || 0);
+        const curDebt = Number(freshAcc.debtSYP || 0);
+        const orderSYP = Math.round(cart.reduce((s, c) => s + toSYP(c.price, c.currency) * c.qty, 0));
+        if (lim > 0 && (curDebt >= lim || (curDebt + orderSYP) > lim)) {
+          showToast(`⚠️ عذراً، وصلت إلى الحد المسموح للدين (${formatSYP(lim)})`);
+          return;
+        }
       }
 
       const btn = document.getElementById('submit-order-btn');
