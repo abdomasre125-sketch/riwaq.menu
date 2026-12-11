@@ -363,6 +363,10 @@
       return currency === 'USD' ? Number(amount) * exchangeRate : Number(amount);
     }
 
+    function formatSYP(syp) {
+      return Math.round(Number(syp) || 0).toLocaleString('en-US') + ' ل.س';
+    }
+
     function formatPrice(syp) {
       if (displayCurrency === 'USD') {
         return '$' + (syp / exchangeRate).toFixed(2);
@@ -419,6 +423,7 @@
           renderCategories();
           renderMenu();
           renderCartBar();
+          if (verifiedCreditAccount) updateCreditAuthUI();
         } else {
           setConnStatus(false, 'لا توجد أصناف');
         }
@@ -567,9 +572,13 @@
         if (freshAcc) verifiedCreditAccount = freshAcc;
         const curDebt = Number(verifiedCreditAccount.debtSYP || 0);
         const lim = Number(verifiedCreditAccount.creditLimitSYP || 0);
+        const orderSYP = Math.round(cart.reduce((s, c) => s + toSYP(c.price, c.currency) * c.qty, 0));
         if (lim > 0 && curDebt >= lim) {
-          badge.className = 'bg-rose-100 text-rose-800 px-3 py-2 rounded-lg font-bold';
+          badge.className = 'bg-rose-100 text-rose-800 border border-rose-300 px-3 py-2 rounded-lg font-bold';
           badge.textContent = `⚠️ ${verifiedCreditAccount.name}: وصلت إلى الحد المسموح للدين (${formatSYP(lim)})`;
+        } else if (lim > 0 && (curDebt + orderSYP) > lim) {
+          badge.className = 'bg-rose-100 text-rose-800 border border-rose-300 px-3 py-2 rounded-lg font-bold';
+          badge.textContent = `⚠️ ${verifiedCreditAccount.name}: هذا الطلب يتجاوز الحد المسموح للدين (${formatSYP(lim)}) — دينك الحالي ${formatSYP(curDebt)}`;
         } else {
           badge.className = 'bg-emerald-100 text-emerald-900 px-3 py-2 rounded-lg font-bold';
           badge.textContent = `✓ حساب موثّق: ${verifiedCreditAccount.name}${lim > 0 ? ' (السقف: ' + formatSYP(lim) + ')' : ''}`;
