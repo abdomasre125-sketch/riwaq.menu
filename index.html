@@ -193,9 +193,15 @@
               <button type="button" id="credit-logout-btn" class="hidden text-[11px] font-bold text-rose-700 hover:underline">تبديل الحساب</button>
             </div>
             <div id="credit-verified-badge" class="hidden bg-emerald-100 text-emerald-900 px-3 py-2 rounded-lg font-bold"></div>
-            <div id="credit-login-fields" class="grid grid-cols-2 gap-2">
-              <input id="credit-username" type="text" dir="ltr" placeholder="اسم المستخدم / الكود" class="px-2.5 py-2 rounded-lg border border-amber-200 bg-white font-mono text-xs" />
-              <input id="credit-pin" type="password" dir="ltr" placeholder="كلمة المرور" class="px-2.5 py-2 rounded-lg border border-amber-200 bg-white font-mono text-xs" />
+            <div id="credit-login-fields" class="space-y-2">
+              <div class="grid grid-cols-2 gap-2">
+                <input id="credit-username" type="text" dir="ltr" placeholder="اسم المستخدم / الكود" class="px-2.5 py-2 rounded-lg border border-amber-200 bg-white font-mono text-xs" />
+                <input id="credit-pin" type="password" dir="ltr" placeholder="كلمة المرور" class="px-2.5 py-2 rounded-lg border border-amber-200 bg-white font-mono text-xs" />
+              </div>
+              <label for="credit-remember" class="flex items-center gap-2 text-[11px] font-bold text-amber-900 cursor-pointer select-none">
+                <input id="credit-remember" type="checkbox" checked class="w-4 h-4 accent-[#8C1D18] rounded" />
+                <span>تذكرني على هذا الجهاز</span>
+              </label>
             </div>
             <button type="button" id="verify-credit-btn" class="w-full py-2 rounded-lg bg-[#8C1D18] hover:bg-[#5C110E] text-white font-bold text-xs transition">تأكيد الحساب</button>
           </div>
@@ -554,6 +560,9 @@
         verifyBtn.classList.add('hidden');
         logoutBtn.classList.remove('hidden');
         document.getElementById('cust-name').value = verifiedCreditAccount.name;
+        if (verifiedCreditAccount.location && !document.getElementById('cust-table').value.trim()) {
+          document.getElementById('cust-table').value = verifiedCreditAccount.location;
+        }
       } else {
         badge.classList.add('hidden');
         fields.classList.remove('hidden');
@@ -584,7 +593,14 @@
         return;
       }
       verifiedCreditAccount = acc;
-      try { localStorage.setItem('riwaq_credit_user_v1', JSON.stringify({ id: acc.id, name: acc.name, username: acc.username })); } catch (err) {}
+      const remember = document.getElementById('credit-remember')?.checked !== false;
+      try {
+        if (remember) {
+          localStorage.setItem('riwaq_credit_user_v1', JSON.stringify({ id: acc.id, name: acc.name, username: acc.username, location: acc.location || '' }));
+        } else {
+          localStorage.removeItem('riwaq_credit_user_v1');
+        }
+      } catch (err) {}
       updateCreditAuthUI();
       showToast(`تم توثيق حساب ${acc.name}`);
     });
