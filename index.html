@@ -178,6 +178,10 @@
               <span class="font-extrabold text-sky-900">الدفع عبر شام كاش</span>
               <button type="button" id="copy-shamcash-btn" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition">نسخ العنوان</button>
             </div>
+            <div id="shamcash-qr-wrap" class="hidden flex flex-col items-center gap-1.5 bg-white p-2.5 rounded-xl border border-sky-200">
+              <img id="shamcash-qr-img" alt="باركود الدفع عبر شام كاش" class="w-40 h-40 object-contain rounded-lg" />
+              <span class="text-[11px] font-bold text-sky-900">امسح الباركود للدفع عبر شام كاش</span>
+            </div>
             <p id="shamcash-address-display" class="font-mono text-[11px] bg-white px-2.5 py-1.5 rounded-lg border border-sky-200 text-sky-900 break-all" dir="ltr">—</p>
             <p id="shamcash-note-display" class="text-[11px] text-sky-800"></p>
             <div>
@@ -250,6 +254,7 @@
     let qrPublicPinHash = '';
     let shamCashAddress = '';
     let shamCashNote = '';
+    let shamCashQrImage = '';
     let creditAccounts = [];
     let blockedDevices = [];
     let verifiedCreditAccount = null;
@@ -416,6 +421,17 @@
           qrPublicPinHash = data.qrPublicPinHash || '';
           shamCashAddress = data.shamCashAddress || '';
           shamCashNote = data.shamCashNote || 'أرسل المبلغ ثم اكتب رقم العملية أدناه';
+          shamCashQrImage = data.shamCashQrImage || '';
+          const scQrWrap = document.getElementById('shamcash-qr-wrap');
+          const scQrImg = document.getElementById('shamcash-qr-img');
+          if (scQrWrap && scQrImg) {
+            if (shamCashQrImage) {
+              scQrImg.src = shamCashQrImage;
+              scQrWrap.classList.remove('hidden');
+            } else {
+              scQrWrap.classList.add('hidden');
+            }
+          }
           creditAccounts = Array.isArray(data.creditAccounts) ? data.creditAccounts : [];
           blockedDevices = Array.isArray(data.blockedDevices) ? data.blockedDevices : [];
           checkQrPinGate();
