@@ -252,6 +252,7 @@
 
     let qrAuthRequired = false;
     let qrPublicPinHash = '';
+    let qrPinVersion = '';
     let shamCashAddress = '';
     let shamCashNote = '';
     let shamCashQrImage = '';
@@ -273,6 +274,11 @@
     }
     const myDeviceTag = getOrCreateDeviceTag();
 
+    function escapeHTML(str) {
+      return String(str ?? '').replace(/[&<>"'\/]/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;'
+      }[c]));
+    }
     function sha256Hex(asciiStr) {
       const rightRotate = (value, amount) => (value >>> amount) | (value << (32 - amount));
       const mathPow = Math.pow;
@@ -388,13 +394,13 @@
     }
 
     function checkQrPinGate() {
-      if (!qrAuthRequired || !qrPublicPinHash) {
+      if (!qrAuthRequired || (!qrPinVersion && !qrPublicPinHash)) {
         document.getElementById('qr-pin-gate').classList.add('hidden');
         return;
       }
       try {
-        const savedHash = localStorage.getItem('riwaq_qr_pin_ok_v1');
-        if (savedHash && savedHash === qrPublicPinHash) {
+        const saved = localStorage.getItem('riwaq_qr_pin_ok_v1');
+        if (saved && ((qrPinVersion && saved === qrPinVersion) || (qrPublicPinHash && saved === qrPublicPinHash))) {
           document.getElementById('qr-pin-gate').classList.add('hidden');
           return;
         }
@@ -419,6 +425,7 @@
           exchangeRate = Number(data.exchangeRate) || 15000;
           qrAuthRequired = !!data.qrAuthRequired;
           qrPublicPinHash = data.qrPublicPinHash || '';
+          qrPinVersion = data.qrPinVersion || '';
           shamCashAddress = data.shamCashAddress || '';
           shamCashNote = data.shamCashNote || 'أرسل المبلغ ثم اكتب رقم العملية أدناه';
           shamCashQrImage = data.shamCashQrImage || '';
@@ -439,7 +446,18 @@
           renderCategories();
           renderMenu();
           renderCartBar();
-          if (verifiedCreditAccount) updateCreditAuthUI();
+          if (verifiedCreditAccount && verifiedCreditAccount.creditAuthToken) {
+            fetch(`${DEFAULT_DB_URL}/cafes/${roomCode}/creditLookup/${verifiedCreditAccount.creditAuthToken}.json`, { cache: 'no-store' })
+              .then(r => r.ok ? r.json() : null)
+              .then(fresh => {
+                if (fresh && fresh.id) {
+                  verifiedCreditAccount = { ...fresh, creditAuthToken: fresh.token || verifiedCreditAccount.creditAuthToken };
+                }
+                updateCreditAuthUI();
+              }).catch(() => updateCreditAuthUI());
+          } else if (verifiedCreditAccount) {
+            updateCreditAuthUI();
+          }
         } else {
           setConnStatus(false, 'لا توجد أصناف');
         }
@@ -615,20 +633,61 @@
       }
     }
 
-    document.getElementById('qr-pin-form').addEventListener('submit', (e) => {
+    document.getElementById('qr-pin-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const errEl = document.getElementById('qr-pin-err');
+      let lock = { count: 0, lockUntil: 0 };
+      try { lock = JSON.parse(localStorage.getItem('riwaq_qr_pin_lock_v1') || '{"count":0,"lockUntil":0}'); } catch (err) {}
+      if (lock.lockUntil && Date.now() < lock.lockUntil) {
+        errEl.textContent = `محاولات متكررة — انتظر ${Math.ceil((lock.lockUntil - Date.now()) / 1000)} ثانية`;
+        errEl.classList.remove('hidden');
+        return;
+      }
       const entered = document.getElementById('qr-pin-input').value.trim();
-      if (verifyHash(qrPublicPinHash, entered)) {
-        try { localStorage.setItem('riwaq_qr_pin_ok_v1', qrPublicPinHash); } catch (err) {}
-        document.getElementById('qr-pin-err').classList.add('hidden');
+      if (!entered) return;
+      let ok = false;
+      const pinTokenSalted = sha256Hex(roomCode + ':riwaq-area:' + normalizePinDigits(entered));
+      const pinTokenLegacy = sha256Hex('riwaq-area:' + normalizePinDigits(entered));
+      for (const tok of [pinTokenSalted, pinTokenLegacy]) {
+        if (ok) break;
+        try {
+          const res = await fetch(`${DEFAULT_DB_URL}/cafes/${roomCode}/pinLookup/${tok}.json`, { cache: 'no-store' });
+          if (res.ok) {
+            const val = await res.json();
+            if (val && val.ok === true) ok = true;
+          }
+        } catch (err) {}
+      }
+      if (!ok && qrPublicPinHash && verifyHash(qrPublicPinHash, entered)) ok = true;
+      if (ok) {
+        try {
+          localStorage.removeItem('riwaq_qr_pin_lock_v1');
+          localStorage.setItem('riwaq_qr_pin_ok_v1', qrPinVersion || qrPublicPinHash || 'ok');
+        } catch (err) {}
+        errEl.classList.add('hidden');
         document.getElementById('qr-pin-gate').classList.add('hidden');
         showToast('أهلاً بك في منيو رواق');
       } else {
-        document.getElementById('qr-pin-err').classList.remove('hidden');
+        lock.count = (lock.count || 0) + 1;
+        if (lock.count >= 5) {
+          lock.lockUntil = Date.now() + 60000;
+          lock.count = 0;
+          errEl.textContent = 'تم قفل التحقق 60 ثانية لتكرار المحاولات الخاطئة';
+        } else {
+          errEl.textContent = 'رمز المنطقة غير صحيح';
+        }
+        try { localStorage.setItem('riwaq_qr_pin_lock_v1', JSON.stringify(lock)); } catch (err) {}
+        errEl.classList.remove('hidden');
       }
     });
 
     document.getElementById('verify-credit-btn').addEventListener('click', async () => {
+      let cLock = { count: 0, lockUntil: 0 };
+      try { cLock = JSON.parse(localStorage.getItem('riwaq_cred_lock_v1') || '{"count":0,"lockUntil":0}'); } catch (err) {}
+      if (cLock.lockUntil && Date.now() < cLock.lockUntil) {
+        showToast(`محاولات متكررة — انتظر ${Math.ceil((cLock.lockUntil - Date.now()) / 1000)} ثانية`);
+        return;
+      }
       const btn = document.getElementById('verify-credit-btn');
       const uRaw = document.getElementById('credit-username').value.trim();
       const p = document.getElementById('credit-pin').value.trim();
@@ -637,33 +696,53 @@
         return;
       }
       const uNorm = normalizeLookupText(uRaw);
-      const findMatchingAcc = () => creditAccounts.find(a => {
-        if (a.active === false) return false;
-        const unameNorm = normalizeLookupText(a.username || '');
-        const nameNorm = normalizeLookupText(a.name || '');
-        return (unameNorm === uNorm || nameNorm === uNorm) && verifyHash(a.pinHash, p);
-      });
-      let acc = findMatchingAcc();
-      if (!acc) {
-        btn.disabled = true;
-        const prevTxt = btn.textContent;
-        btn.textContent = 'جاري التحقق...';
+      const pNorm = normalizePinDigits(p);
+      const credTokenSalted = sha256Hex(roomCode + ':riwaq-cred:' + uNorm + ':' + pNorm);
+      const credTokenLegacy = sha256Hex('riwaq-cred:' + uNorm + ':' + pNorm);
+      let acc = null;
+      btn.disabled = true;
+      const prevTxt = btn.textContent;
+      btn.textContent = 'جاري التحقق...';
+      for (const tok of [credTokenSalted, credTokenLegacy]) {
+        if (acc) break;
         try {
-          await fetchMenuFromFirebase();
-          acc = findMatchingAcc();
+          const res = await fetch(`${DEFAULT_DB_URL}/cafes/${roomCode}/creditLookup/${tok}.json`, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.id && data.active !== false) {
+              acc = { ...data, creditAuthToken: data.token || tok };
+            }
+          }
         } catch (err) {}
-        btn.disabled = false;
-        btn.textContent = prevTxt;
       }
+      if (!acc && creditAccounts.length > 0) {
+        acc = creditAccounts.find(a => {
+          if (a.active === false) return false;
+          const unameNorm = normalizeLookupText(a.username || '');
+          const nameNorm = normalizeLookupText(a.name || '');
+          return (unameNorm === uNorm || nameNorm === uNorm) && verifyHash(a.pinHash, p);
+        });
+      }
+      btn.disabled = false;
+      btn.textContent = prevTxt;
       if (!acc) {
-        showToast('بيانات حساب الدين غير صحيحة أو تأكد من مزامنة الكاشير');
+        cLock.count = (cLock.count || 0) + 1;
+        if (cLock.count >= 5) {
+          cLock.lockUntil = Date.now() + 60000;
+          cLock.count = 0;
+          showToast('تم إيقاف التحقق 60 ثانية لتكرار المحاولات الخاطئة');
+        } else {
+          showToast('بيانات حساب الدين غير صحيحة أو تأكد من مزامنة الكاشير');
+        }
+        try { localStorage.setItem('riwaq_cred_lock_v1', JSON.stringify(cLock)); } catch (err) {}
         return;
       }
+      try { localStorage.removeItem('riwaq_cred_lock_v1'); } catch (err) {}
       verifiedCreditAccount = acc;
       const remember = document.getElementById('credit-remember')?.checked !== false;
       try {
         if (remember) {
-          localStorage.setItem('riwaq_credit_user_v1', JSON.stringify({ id: acc.id, name: acc.name, username: acc.username, location: acc.location || '' }));
+          localStorage.setItem('riwaq_credit_user_v1', JSON.stringify({ id: acc.id, name: acc.name, location: acc.location || '', creditAuthToken: acc.creditAuthToken || credToken }));
         } else {
           localStorage.removeItem('riwaq_credit_user_v1');
         }
@@ -854,6 +933,7 @@
         id: 'QR-' + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + '-' + Math.floor(10 + Math.random() * 89),
         customerName: payment === 'بالدين' && verifiedCreditAccount ? verifiedCreditAccount.name : document.getElementById('cust-name').value.trim(),
         verifiedCustId: payment === 'بالدين' && verifiedCreditAccount ? verifiedCreditAccount.id : null,
+        creditAuthToken: payment === 'بالدين' && verifiedCreditAccount ? (verifiedCreditAccount.creditAuthToken || '') : '',
         tableOrLoc: document.getElementById('cust-table').value.trim(),
         phone: document.getElementById('cust-phone').value.trim(),
         payment,
