@@ -188,6 +188,19 @@
               <label for="shamcash-tx-input" class="block font-bold text-sky-900 mb-1">رقم عملية التحويل *</label>
               <input id="shamcash-tx-input" type="text" dir="ltr" placeholder="أدخل رقم العملية بعد التحويل..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
             </div>
+            <div class="pt-1 space-y-1.5">
+              <label for="shamcash-receipt-file" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl border border-dashed border-sky-400 bg-white hover:bg-sky-100/60 text-sky-900 font-bold text-xs cursor-pointer transition">
+                <span>📎 إرفاق صورة إيصال شام كاش (للتحقق المباشر)</span>
+              </label>
+              <input id="shamcash-receipt-file" type="file" accept="image/*" class="hidden" />
+              <div id="shamcash-receipt-preview-wrap" class="hidden flex items-center justify-between gap-2 bg-white border border-sky-200 rounded-xl p-2">
+                <div class="flex items-center gap-2">
+                  <img id="shamcash-receipt-preview" alt="معاينة الإيصال" class="w-12 h-12 object-cover rounded-lg border border-stone-200" />
+                  <span class="text-[11px] font-bold text-emerald-700">✓ تم إرفاق صورة الإيصال</span>
+                </div>
+                <button type="button" id="shamcash-receipt-clear" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">حذف</button>
+              </div>
+            </div>
           </div>
 
           <!-- Verified Credit Account Box -->
@@ -757,6 +770,39 @@
       updateCreditAuthUI();
     });
 
+    let shamCashReceiptDataUrl = '';
+    document.getElementById('shamcash-receipt-file')?.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 640;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          shamCashReceiptDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          document.getElementById('shamcash-receipt-preview').src = shamCashReceiptDataUrl;
+          document.getElementById('shamcash-receipt-preview-wrap').classList.remove('hidden');
+          showToast('تم تجهيز صورة إيصال شام كاش للإرسال');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('shamcash-receipt-clear')?.addEventListener('click', () => {
+      shamCashReceiptDataUrl = '';
+      const inp = document.getElementById('shamcash-receipt-file');
+      if (inp) inp.value = '';
+      document.getElementById('shamcash-receipt-preview-wrap').classList.add('hidden');
+    });
+
     document.getElementById('copy-shamcash-btn').addEventListener('click', async () => {
       const text = shamCashAddress || '';
       if (!text) { showToast('لا يوجد عنوان شام كاش محفوظ'); return; }
@@ -938,6 +984,7 @@
         phone: document.getElementById('cust-phone').value.trim(),
         payment,
         shamCashTxId: payment === 'شام كاش' ? shamCashTxId : '',
+        shamCashReceiptImage: payment === 'شام كاش' ? shamCashReceiptDataUrl : '',
         deviceTag: myDeviceTag,
         notes: document.getElementById('cust-notes').value.trim(),
         items: cart.map(c => ({
