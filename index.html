@@ -484,7 +484,7 @@
       const wrap = document.getElementById('categories-wrap');
       wrap.innerHTML = cats.map(c => {
         const active = selectedCategory === c;
-        return `<button data-cat="${c}" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-bold transition ${active ? 'bg-[#8C1D18] text-white shadow-xs' : 'bg-[#FAF6F0] text-stone-700 hover:bg-amber-100/60'}">${c}</button>`;
+        return `<button data-cat="${escapeHTML(c)}" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-bold transition ${active ? 'bg-[#8C1D18] text-white shadow-xs' : 'bg-[#FAF6F0] text-stone-700 hover:bg-amber-100/60'}">${escapeHTML(c)}</button>`;
       }).join('');
     }
 
@@ -504,16 +504,17 @@
         const isOut = !!item.outOfStockToday || (!item.unlimitedStock && (Number(item.stock) || 0) <= 0);
         const priceSYP = toSYP(item.price, item.currency);
         const inCart = cart.find(c => c.id === item.id);
-        const thumb = item.photo
-          ? `<img src="${item.photo}" alt="${item.name}" class="w-16 h-16 rounded-2xl object-cover mx-auto border border-[#D4A24C]/40 shadow-xs" />`
-          : `<div class="w-14 h-14 rounded-2xl bg-[#FAF6F0] border border-[#D4A24C]/30 flex items-center justify-center text-3xl mx-auto">${item.emoji || '☕'}</div>`;
+        const safePhoto = (item.photo && /^(data:image\/|https?:\/\/)/i.test(item.photo)) ? escapeHTML(item.photo) : '';
+        const thumb = safePhoto
+          ? `<img src="${safePhoto}" alt="${escapeHTML(item.name)}" class="w-16 h-16 rounded-2xl object-cover mx-auto border border-[#D4A24C]/40 shadow-xs" />`
+          : `<div class="w-14 h-14 rounded-2xl bg-[#FAF6F0] border border-[#D4A24C]/30 flex items-center justify-center text-3xl mx-auto">${escapeHTML(item.emoji || '☕')}</div>`;
         return `
           <div class="bg-white rounded-2xl border ${isOut ? 'opacity-60 border-stone-200' : inCart ? 'border-[#8C1D18] ring-2 ring-[#D4A24C]/40' : 'border-[#D4A24C]/25'} p-3 flex flex-col justify-between gap-2.5 shadow-sm relative">
             ${isOut ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">نفد اليوم</span>` : ''}
             <div class="text-center space-y-1.5">
               ${thumb}
-              <h3 class="font-bold text-xs sm:text-sm text-[#24140E] leading-snug">${item.name}</h3>
-              <p class="text-[11px] text-stone-400">${item.category || ''}</p>
+              <h3 class="font-bold text-xs sm:text-sm text-[#24140E] leading-snug">${escapeHTML(item.name)}</h3>
+              <p class="text-[11px] text-stone-400">${escapeHTML(item.category || '')}</p>
             </div>
             <div class="flex items-center justify-between pt-1.5 border-t border-stone-100">
               <span class="font-extrabold text-xs sm:text-sm text-[#8C1D18]">${formatPrice(priceSYP)}</span>
@@ -547,7 +548,7 @@
         return `
           <div class="py-2 flex items-center justify-between gap-2 text-xs">
             <div class="flex-1 min-w-0">
-              <p class="font-bold text-[#24140E] truncate">${c.name}</p>
+              <p class="font-bold text-[#24140E] truncate">${escapeHTML(c.name)}</p>
               <p class="text-stone-500">${formatPrice(unitSYP)} للقطعة</p>
             </div>
             <div class="flex items-center gap-1.5">
