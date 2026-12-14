@@ -269,6 +269,7 @@
     let shamCashAddress = '';
     let shamCashNote = '';
     let shamCashQrImage = '';
+    let fcmWebhookUrl = '';
     let creditAccounts = [];
     let blockedDevices = [];
     let verifiedCreditAccount = null;
@@ -442,6 +443,7 @@
           shamCashAddress = data.shamCashAddress || '';
           shamCashNote = data.shamCashNote || 'أرسل المبلغ ثم اكتب رقم العملية أدناه';
           shamCashQrImage = data.shamCashQrImage || '';
+          fcmWebhookUrl = String(data.fcmWebhookUrl || '').trim();
           const scQrWrap = document.getElementById('shamcash-qr-wrap');
           const scQrImg = document.getElementById('shamcash-qr-img');
           if (scQrWrap && scQrImg) {
@@ -1010,6 +1012,18 @@
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const saved = await res.json();
+        if (fcmWebhookUrl && fcmWebhookUrl.startsWith('https://')) {
+          const payStr = orderPayload.payment === 'بالدين' ? 'بالدين' : orderPayload.payment === 'شام كاش' ? 'شام كاش' : 'نقداً';
+          fetch(fcmWebhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              orderId: orderPayload.id,
+              title: 'طلب جديد في كافيه رواق 🔔',
+              body: `${orderPayload.customerName}${orderPayload.tableOrLoc ? ' (' + orderPayload.tableOrLoc + ')' : ''} — ${Math.round(orderPayload.totalSYP || 0).toLocaleString('en-US')} ل.س (${payStr})`
+            })
+          }).catch(() => {});
+        }
         try {
           localStorage.setItem('riwaq_last_order_ts_v1', String(Date.now()));
           localStorage.setItem('riwaq_cust_profile_v1', JSON.stringify({
